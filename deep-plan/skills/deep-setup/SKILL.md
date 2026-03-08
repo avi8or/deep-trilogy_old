@@ -1,70 +1,74 @@
 ---
 name: deep-setup
-description: One-time setup for the deep-trilogy plugin. Configures context percentage tracking in your statusline so context checkpoints show actual usage. Run this after installing the plugin.
+description: One-time setup for the deep-trilogy plugin. Configures the statusline, context tracking, and subagent hooks. Run this after installing the plugin.
 ---
 
 # Deep Trilogy Setup
 
-This skill configures context percentage tracking so that `/deep-plan`, `/deep-implement`, and `/deep-project` can show you your actual context usage at checkpoints.
+This skill configures the deep-trilogy statusline and hooks for your Claude Code environment.
 
 ## What It Does
 
-The deep-trilogy plugins check context usage before expensive operations (external LLM calls, large writes). Without setup, these checkpoints show "Context usage: unknown". After setup, they show the actual percentage (e.g., "Context usage: 62%").
+1. Installs a 3-line statusline (context bar, session info, git + deep-trilogy status)
+2. Enables context percentage tracking for deep-trilogy checkpoints
+3. Configures subagent tracking hooks
 
 ## Steps
 
 ### 0. Resolve Plugin Root
 
-Look for `DEEP_PLUGIN_ROOT=<path>` in your conversation context (injected by the SessionStart hook). Extract the path value — you'll substitute it directly into commands below.
+Look for `DEEP_PLUGIN_ROOT=<path>` in your conversation context. Extract the path value.
 
-**IMPORTANT:** `DEEP_PLUGIN_ROOT` is conversation context, NOT a shell environment variable. You must substitute the actual path value into commands. Do NOT use `${DEEP_PLUGIN_ROOT}` in bash — it will be empty.
-
-If `DEEP_PLUGIN_ROOT` is not in your context, discover it:
+If not found:
 ```bash
 find ~/.claude/plugins/cache -name "plugin.json" -path "*avi8or*deep-trilogy*" -type f 2>/dev/null | head -1 | xargs dirname | xargs dirname
 ```
 
-Store the resolved path as `plugin_root` for all subsequent commands.
-
-### 1. Check Current State
-
-Run the check script (substitute `plugin_root` value directly):
+### 1. Check Dependencies
 
 ```bash
-python3 <plugin_root>/scripts/tools/setup-context-tracking.py --check --plugin-root "<plugin_root>"
+which jq && which git
 ```
 
-If the output shows `"configured": true`, tell the user setup is already done and they're good to go. Stop here.
+If `jq` is missing, tell user: `brew install jq`
 
 ### 2. Confirm With User
 
-Before modifying settings, explain what will happen:
+Explain what will change:
+- **statusLine**: Will be set to the deep-trilogy statusline script
+- **If they have an existing statusline**: Warn it will be replaced. The new one includes everything the old one did (context tracking) plus git status, cost, and deep-trilogy integration.
 
-- **If they have no statusline**: A minimal statusline will be installed that shows model name and context percentage
-- **If they have an existing statusline**: It will be wrapped to also write context percentage to `/tmp/claude-context-pct` — their existing statusline appearance is preserved
+Ask the user to confirm.
 
-Ask the user to confirm before proceeding.
+### 3. Update Settings
 
-### 3. Run Setup
+The statusline command points to the plugin cache path:
 
-```bash
-python3 <plugin_root>/scripts/tools/setup-context-tracking.py --plugin-root "<plugin_root>"
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "<plugin_root>/scripts/tools/statusline.sh",
+    "padding": 0
+  }
+}
 ```
+
+Use the Read tool to read `~/.claude/settings.json`, update the `statusLine` field with the resolved plugin_root path, and write it back with the Edit tool.
 
 ### 4. Verify
 
 Tell the user:
 
 ```
-Setup complete! Context tracking is now configured.
+Setup complete! Deep-trilogy statusline is now configured.
 
 To activate: restart Claude Code (exit and relaunch).
 
-After restart, context checkpoints will show your actual usage percentage
-instead of "unknown". The percentage updates continuously via the statusline.
+You'll see:
+  Line 1: Context window progress bar (full width)
+  Line 2: Model, project, git status, cache %, duration, cost
+  Line 3: Git branch + deep-trilogy phase (when active)
+
+Requires: Nerd Font in your terminal for icons.
 ```
-
-### Dependencies
-
-- `jq` must be installed (used to parse statusline JSON). Check with `which jq`.
-  - If missing, suggest: `brew install jq` (macOS) or `apt install jq` (Linux)
