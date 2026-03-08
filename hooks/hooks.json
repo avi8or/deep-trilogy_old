@@ -20,6 +20,16 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/track-subagent-start.sh"
+          }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "matcher": "deep-plan:section-writer",
@@ -27,6 +37,14 @@
           {
             "type": "command",
             "command": "uv run --project ${CLAUDE_PLUGIN_ROOT}/deep-plan ${CLAUDE_PLUGIN_ROOT}/deep-plan/scripts/hooks/write-section-on-stop.py"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/track-subagent-stop.sh"
           }
         ]
       }
