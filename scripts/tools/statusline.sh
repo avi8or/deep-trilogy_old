@@ -34,8 +34,47 @@ CACHE_CREATE=$(echo "$input" | jq -r '.context_window.current_usage.cache_creati
 
 WORKTREE_NAME=$(echo "$input" | jq -r '.worktree.name // ""')
 
+CONTEXT_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // 200000')
+[ "$CONTEXT_SIZE" -le 0 ] && CONTEXT_SIZE=200000
+
 # Write context pct to shared file (for deep-trilogy PreCompact hook)
 echo "$PCT" > /tmp/claude-context-pct 2>/dev/null
+
+# ── Context segment measurement ─────────────────────────────────
+# Gray = project files (CLAUDE.md, MEMORY.md) + system prompt estimate
+# Purple = plugin overhead (everything else loaded before conversation)
+# Conversation = growth since session baseline
+TOTAL_USED=$((CONTEXT_SIZE * PCT / 100))
+BASELINE_FILE="/tmp/statusline-baseline-${SESSION_ID:-default}"
+
+if [ ! -f "$BASELINE_FILE" ]; then
+    # First render: measure gray tokens from known files
+    GRAY_CHARS=0
+    [ -f "$HOME/.claude/CLAUDE.md" ] && GRAY_CHARS=$((GRAY_CHARS + $(wc -c < "$HOME/.claude/CLAUDE.md" | tr -d ' ')))
+    if [ -n "$PROJECT_DIR" ]; then
+        CLAUDE_PATH=$(echo "$PROJECT_DIR" | tr '/' '-')
+        P_CLAUDE="$HOME/.claude/projects/${CLAUDE_PATH}/CLAUDE.md"
+        P_MEMORY="$HOME/.claude/projects/${CLAUDE_PATH}/memory/MEMORY.md"
+        [ -f "$P_CLAUDE" ] && GRAY_CHARS=$((GRAY_CHARS + $(wc -c < "$P_CLAUDE" | tr -d ' ')))
+        [ -f "$P_MEMORY" ] && GRAY_CHARS=$((GRAY_CHARS + $(wc -c < "$P_MEMORY" | tr -d ' ')))
+    fi
+    GRAY_TOKENS=$(( (GRAY_CHARS / 4) + 3000 ))
+    [ "$GRAY_TOKENS" -gt "$TOTAL_USED" ] && GRAY_TOKENS=$TOTAL_USED
+    PURPLE_TOKENS=$((TOTAL_USED - GRAY_TOKENS))
+    BASELINE_TOTAL=$TOTAL_USED
+    CONV_TOKENS=0
+    echo "${GRAY_TOKENS}|${PURPLE_TOKENS}|${BASELINE_TOTAL}" > "$BASELINE_FILE" 2>/dev/null
+else
+    BASELINE_DATA=$(cat "$BASELINE_FILE")
+    GRAY_TOKENS=$(echo "$BASELINE_DATA" | cut -d'|' -f1)
+    PURPLE_TOKENS=$(echo "$BASELINE_DATA" | cut -d'|' -f2)
+    BASELINE_TOTAL=$(echo "$BASELINE_DATA" | cut -d'|' -f3)
+    CONV_TOKENS=$((TOTAL_USED - BASELINE_TOTAL))
+    [ "$CONV_TOKENS" -lt 0 ] && CONV_TOKENS=0
+fi
+
+FREE_TOKENS=$((CONTEXT_SIZE - TOTAL_USED))
+[ "$FREE_TOKENS" -lt 0 ] && FREE_TOKENS=0
 
 # ── Terminal width ────────────────────────────────────────────────
 COLS=$(tput cols 2>/dev/null || echo 80)
@@ -64,6 +103,8 @@ BG_GREEN='\033[42m'
 BG_YELLOW='\033[43m'
 BG_RED='\033[41m'
 BG_DARK='\033[100m'
+BG_GRAY='\033[48;5;240m'
+BG_PURPLE='\033[48;5;133m'
 
 # ── Model display ────────────────────────────────────────────────
 # claude-opus-4-6 → Opus 4.6, claude-sonnet-4-6 → Sonnet 4.6
@@ -224,53 +265,84 @@ if [ -f "$SUB_FILE" ]; then
 fi
 
 # ═══════════════════════════════════════════════════════════════════
-# LINE 1: Full-width context progress bar
+# LINE 1: Multi-segment context bar (iPhone storage style)
+#   Gray = system prompt + CLAUDE.md    Purple = plugins
+#   Green/Yellow/Red = conversation     Dark = free space
 # ═══════════════════════════════════════════════════════════════════
 
-# Bar color based on percentage
+# Conversation segment color based on total percentage
 if [ "$PCT" -ge 70 ]; then
-    BAR_FG="$BOLD_RED"
-    BAR_BG="$BG_RED"
+    CONV_BG="$BG_RED"
 elif [ "$PCT" -ge 50 ]; then
-    BAR_FG="$BOLD_YELLOW"
-    BAR_BG="$BG_YELLOW"
+    CONV_BG="$BG_YELLOW"
 else
-    BAR_FG="$BOLD_GREEN"
-    BAR_BG="$BG_GREEN"
+    CONV_BG="$BG_GREEN"
 fi
 
-# Build the bar
-# Total usable width = COLS - 2 (for ▐ and ▌ borders)
+# Bar dimensions
 BAR_WIDTH=$((COLS - 2))
 [ "$BAR_WIDTH" -lt 10 ] && BAR_WIDTH=10
 
-FILLED=$((PCT * BAR_WIDTH / 100))
-EMPTY=$((BAR_WIDTH - FILLED))
+# Distribute used width among gray/purple/conv proportionally
+USED_W=$((PCT * BAR_WIDTH / 100))
 
-# Center the percentage text in the bar
+if [ "$TOTAL_USED" -gt 0 ]; then
+    GRAY_W=$((GRAY_TOKENS * USED_W / TOTAL_USED))
+    PURPLE_W=$((PURPLE_TOKENS * USED_W / TOTAL_USED))
+else
+    GRAY_W=0; PURPLE_W=0
+fi
+
+# Minimum 1 char for non-zero segments
+[ "$GRAY_TOKENS" -gt 0 ] && [ "$GRAY_W" -lt 1 ] && GRAY_W=1
+[ "$PURPLE_TOKENS" -gt 0 ] && [ "$PURPLE_W" -lt 1 ] && PURPLE_W=1
+
+# Conversation gets remainder of used space
+CONV_W=$((USED_W - GRAY_W - PURPLE_W))
+[ "$CONV_W" -lt 0 ] && CONV_W=0
+
+# Free gets the rest
+FREE_W=$((BAR_WIDTH - GRAY_W - PURPLE_W - CONV_W))
+[ "$FREE_W" -lt 0 ] && FREE_W=0
+
+# Center percentage text in the bar
 PCT_TEXT="${PCT}%"
 PCT_LEN=${#PCT_TEXT}
-CENTER_POS=$(( (BAR_WIDTH - PCT_LEN) / 2 ))
+CENTER=$((  (BAR_WIDTH - PCT_LEN) / 2 ))
+PCT_END=$((CENTER + PCT_LEN))
 
-# Build bar character by character using background colors
-bar_output="▐"
-for ((i = 0; i < BAR_WIDTH; i++)); do
-    # Determine if this position is part of the percentage text
-    if [ "$i" -ge "$CENTER_POS" ] && [ "$i" -lt $((CENTER_POS + PCT_LEN)) ]; then
-        CHAR="${PCT_TEXT:$((i - CENTER_POS)):1}"
+# Render a bar segment with optional percentage text overlay
+# Usage: render_segment <start_pos> <width> <bg_color>
+render_segment() {
+    local pos=$1 width=$2 bg=$3
+    [ "$width" -le 0 ] && return
+    local end=$((pos + width))
+    local ol_s=$((CENTER > pos ? CENTER : pos))
+    local ol_e=$((PCT_END < end ? PCT_END : end))
+    if [ "$ol_s" -ge "$ol_e" ]; then
+        # No overlap with percentage text — just spaces
+        printf '%b%*s%b' "$bg" "$width" "" "$RESET"
     else
-        CHAR=" "
+        # Percentage text overlaps this segment
+        local pre=$((ol_s - pos))
+        local post=$((end - ol_e))
+        local ts=$((ol_s - CENTER))
+        local tl=$((ol_e - ol_s))
+        printf '%b' "$bg"
+        [ "$pre" -gt 0 ] && printf '%*s' "$pre" ""
+        printf '%b%s' "$BOLD_WHITE" "${PCT_TEXT:$ts:$tl}"
+        [ "$post" -gt 0 ] && printf '%*s' "$post" ""
+        printf '%b' "$RESET"
     fi
-    # Apply fill or empty background
-    if [ "$i" -lt "$FILLED" ]; then
-        bar_output="${bar_output}$(printf '%b' "${BAR_BG}${BOLD_WHITE}${CHAR}${RESET}")"
-    else
-        bar_output="${bar_output}$(printf '%b' "${BG_DARK}${DIM_WHITE}${CHAR}${RESET}")"
-    fi
-done
-bar_output="${bar_output}▌"
+}
 
-printf '%b\n' "$bar_output"
+# Build the bar
+printf '▐'
+render_segment 0 "$GRAY_W" "$BG_GRAY"
+render_segment "$GRAY_W" "$PURPLE_W" "$BG_PURPLE"
+render_segment "$((GRAY_W + PURPLE_W))" "$CONV_W" "$CONV_BG"
+render_segment "$((GRAY_W + PURPLE_W + CONV_W))" "$FREE_W" "$BG_DARK"
+printf '▌\n'
 
 # ═══════════════════════════════════════════════════════════════════
 # LINE 2: Session info
