@@ -114,11 +114,12 @@ GIT_BRANCH=""
 GIT_DIRTY_COUNT=""
 
 refresh_git() {
-    if git rev-parse --git-dir > /dev/null 2>&1; then
+    local git_dir="${CWD:-.}"
+    if git -C "$git_dir" rev-parse --git-dir > /dev/null 2>&1; then
         local branch
-        branch=$(git branch --show-current 2>/dev/null || echo "")
+        branch=$(git -C "$git_dir" branch --show-current 2>/dev/null || echo "")
         local dirty
-        dirty=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+        dirty=$(git -C "$git_dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
         echo "${branch}|${dirty}" > "$GIT_CACHE"
     else
         echo "|" > "$GIT_CACHE"

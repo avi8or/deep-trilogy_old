@@ -20,3 +20,4 @@ fi
 # Clean up empty files
 COUNT=$(jq '.agents | length' "$AGENT_FILE" 2>/dev/null || echo "0")
 [ "$COUNT" = "0" ] && rm -f "$AGENT_FILE"
+exit 0
