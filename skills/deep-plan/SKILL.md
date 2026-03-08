@@ -300,6 +300,10 @@ If resuming, **skip to step {resume_from_step}** in the workflow below.
 
 **Note:** All scripts use `{plugin_root}` from step 1's validate-env.sh output.
 
+### 5. MCP Server Guidance
+
+Read `{plugin_root}/skills/deep-plan/references/mcp-guidance.md` for tool-specific guidance. Use the tools described there throughout the workflow when available.
+
 ### 6. Research Decision
 
 Read `{plugin_root}/skills/deep-plan/references/research-protocol.md` for details.

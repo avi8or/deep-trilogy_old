@@ -228,6 +228,12 @@ Mark each task as `completed` when done: `TaskUpdate(taskId=X, status="completed
 
 ---
 
+## MCP Server Guidance
+
+Read [mcp-guidance.md](references/mcp-guidance.md) for tool-specific guidance on using Context7, Serena, Playwright, and Chrome DevTools during implementation. Use these tools throughout the workflow when available.
+
+---
+
 ## Implementation Loop
 
 For each incomplete section (in manifest order):
@@ -516,6 +522,7 @@ The SessionStart hook discovers the snapshot and injects `DEEP_RESUME_STEP` into
 
 ## Reference Documents
 
+- [mcp-guidance.md](references/mcp-guidance.md) - MCP server tool usage (Context7, Serena, Playwright, Chrome DevTools)
 - [implementation-loop.md](references/implementation-loop.md) - TDD workflow details
 - [code-review-protocol.md](references/code-review-protocol.md) - Subagent review process
 - [code-review-interview.md](references/code-review-interview.md) - Interactive interview with user

@@ -166,6 +166,12 @@ Output dir:     {planning_dir}
 
 ---
 
+## MCP Server Guidance
+
+Read [mcp-guidance.md](references/mcp-guidance.md) for tool-specific guidance on using Context7 and Serena during project decomposition. Use these tools throughout the workflow when available.
+
+---
+
 ## Step 1: Interview
 
 See [interview-protocol.md](references/interview-protocol.md) for detailed guidance.
@@ -365,6 +371,7 @@ If a directory listed in the manifest already exists:
 
 ## Reference Documents
 
+- [mcp-guidance.md](references/mcp-guidance.md) - MCP server tool usage (Context7, Serena)
 - [interview-protocol.md](references/interview-protocol.md) - Interview guidance and question strategies
 - [split-heuristics.md](references/split-heuristics.md) - How to evaluate split quality
 - [project-manifest.md](references/project-manifest.md) - Manifest format with SPLIT_MANIFEST block
