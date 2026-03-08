@@ -196,6 +196,9 @@ def main() -> int:
                     f"export CLAUDE_TRANSCRIPT_PATH={transcript_path}\n"
                 )
 
+            if "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=80" not in existing_content:
+                lines_to_write.append("export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=80\n")
+
             if lines_to_write:
                 with open(env_file, "a") as f:
                     f.writelines(lines_to_write)

@@ -271,9 +271,9 @@ fi
 # ═══════════════════════════════════════════════════════════════════
 
 # Conversation segment color based on total percentage
-if [ "$PCT" -ge 70 ]; then
+if [ "$PCT" -ge 80 ]; then
     CONV_BG="$BG_RED"
-elif [ "$PCT" -ge 50 ]; then
+elif [ "$PCT" -ge 60 ]; then
     CONV_BG="$BG_YELLOW"
 else
     CONV_BG="$BG_GREEN"
